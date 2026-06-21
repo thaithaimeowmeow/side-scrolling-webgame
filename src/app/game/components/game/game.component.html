@@ -1,0 +1,21 @@
+<div class="view-controls">
+  <button type="button" [class.active]="viewMode() === '1x'" (click)="setViewMode('1x')">1x</button>
+  <button type="button" [class.active]="viewMode() === '2x'" (click)="setViewMode('2x')">2x</button>
+  <button type="button" [class.active]="viewMode() === 'full'" (click)="setViewMode('full')">Full</button>
+</div>
+
+<div class="stage" [style.width.px]="stageSize().w" [style.height.px]="stageSize().h">
+  <canvas #canvas></canvas>
+  @if (phase() !== 'gameover') {
+    <app-hud />
+  }
+  @if (phase() === 'recruit') {
+    <app-recruit-draft [options]="recruitOptions()" (chosen)="onRecruitChosen($event)" />
+  }
+  @if (phase() === 'draft') {
+    <app-draft (augmentChosen)="onAugmentChosen($event)" />
+  }
+  @if (phase() === 'gameover') {
+    <app-game-over />
+  }
+</div>

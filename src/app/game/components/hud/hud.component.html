@@ -1,0 +1,58 @@
+<div class="hud">
+  <div class="left-panel">
+    <div class="stat-row">
+      <span class="label">HP</span>
+      <div class="bar-bg">
+        <div class="bar-fg hp" [style.width.%]="hpPercent()"></div>
+      </div>
+      <span class="value">{{ entity.heroHp() }}/{{ entity.heroMaxHp() }}</span>
+    </div>
+
+    <div class="stat-row">
+      <span class="label">XP</span>
+      <div class="bar-bg">
+        <div class="bar-fg xp" [style.width.%]="xpPercent()"></div>
+      </div>
+      <span class="value">Lv {{ gameState.level() }}</span>
+    </div>
+
+  </div>
+
+  <div class="right-panel">
+    <span class="badge">Wave {{ gameState.waveNumber() }}</span>
+    <span class="badge gold">{{ gameState.currency() }} G</span>
+    <span class="badge">{{ gameState.killCount() }} Kills</span>
+    <span class="badge">{{ formatTime(gameState.timeAlive()) }}</span>
+  </div>
+
+  @if (augmentService.activeAugments().length > 0) {
+    <div class="augments">
+      @for (aug of augmentService.activeAugments(); track aug.id) {
+        <div class="aug-icon" [title]="aug.name + ' - ' + aug.description"
+             [style.border-color]="rarityColors[aug.rarity]">
+          {{ aug.name.charAt(0) }}
+        </div>
+      }
+    </div>
+  }
+</div>
+
+<div class="party-panel">
+  <div class="party-card player">
+    <span class="pc-name">{{ classNames[party.playerClass()] }} · You</span>
+    <span class="pc-stat" title="Health">❤ {{ entity.heroHp() }}/{{ entity.heroMaxHp() }}</span>
+    <span class="pc-stat" title="Attack">⚔ {{ round(heroStats().attack) }}</span>
+    <span class="pc-stat" title="Attacks per second">⚡ {{ fmtSpeed(heroStats().attackSpeed) }}</span>
+    <span class="pc-stat" title="Range">◎ {{ round(heroStats().attackRange) }}</span>
+  </div>
+
+  @for (member of party.members(); track member.id) {
+    <div class="party-card">
+      <span class="pc-name">{{ classNames[member.cls] }}</span>
+      <span class="pc-stat" title="Health">❤ {{ member.hp }}/{{ member.maxHp }}</span>
+      <span class="pc-stat" title="Attack">⚔ {{ round(member.stats.attack) }}</span>
+      <span class="pc-stat" title="Attacks per second">⚡ {{ fmtSpeed(member.stats.attackSpeed) }}</span>
+      <span class="pc-stat" title="Range">◎ {{ round(member.stats.attackRange) }}</span>
+    </div>
+  }
+</div>

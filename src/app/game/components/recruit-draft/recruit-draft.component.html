@@ -1,0 +1,19 @@
+<div class="recruit-overlay">
+  <h2 class="title">Recruit an Ally</h2>
+  <div class="cards">
+    @for (cls of options(); track cls) {
+      <button class="class-card" type="button" (click)="select(cls)">
+        <div class="sprite" [ngStyle]="previewStyle(cls)"></div>
+        <div class="cname">{{ names[cls] }}</div>
+        <div class="role">{{ info[cls].role }}</div>
+        <p class="blurb">{{ info[cls].blurb }}</p>
+        <div class="stats">
+          <span title="Max HP">❤ {{ stats[cls].maxHp }}</span>
+          <span title="Attack">⚔ {{ stats[cls].attack }}</span>
+          <span title="Attacks per second">⚡ {{ fmtSpeed(stats[cls].attackSpeed) }}</span>
+          <span title="Range">◎ {{ stats[cls].attackRange }}</span>
+        </div>
+      </button>
+    }
+  </div>
+</div>

@@ -1,0 +1,30 @@
+<div class="roster">
+  <h1 class="title">Choose Your Captain</h1>
+  <p class="subtitle">
+    Your captain leads the party and receives all <strong>Hero</strong>-scoped augments.
+  </p>
+
+  <div class="grid">
+    @for (cls of classes; track cls) {
+      <button class="class-card" type="button" (click)="choose(cls)">
+        <div class="sprite" [ngStyle]="previewStyle(cls)"></div>
+        <div class="cname">{{ names[cls] }}</div>
+        <div class="role">{{ info[cls].role }}</div>
+        <p class="blurb">{{ info[cls].blurb }}</p>
+        <div class="tags">
+          @for (tag of info[cls].tags; track tag) {
+            <span class="tag">{{ tag }}</span>
+          }
+        </div>
+        <div class="stats">
+          <span title="Max HP">❤ {{ stats[cls].maxHp }}</span>
+          <span title="Attack">⚔ {{ stats[cls].attack }}</span>
+          <span title="Attacks per second">⚡ {{ fmtSpeed(stats[cls].attackSpeed) }}</span>
+          <span title="Range">◎ {{ stats[cls].attackRange }}</span>
+        </div>
+      </button>
+    }
+  </div>
+
+  <button class="btn-back" type="button" (click)="back()">Back</button>
+</div>

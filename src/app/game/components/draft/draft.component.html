@@ -1,0 +1,8 @@
+<div class="draft-overlay">
+  <h2 class="title">Level Up! Choose an Augment</h2>
+  <div class="cards">
+    @for (augment of options(); track augment.id) {
+      <app-augment-card [augment]="augment" (selected)="select($event)" />
+    }
+  </div>
+</div>

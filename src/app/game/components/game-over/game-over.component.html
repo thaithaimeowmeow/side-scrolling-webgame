@@ -1,0 +1,26 @@
+<div class="game-over">
+  <h1 class="title">GAME OVER</h1>
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-label">Wave</span>
+      <span class="stat-value">{{ gameState.waveNumber() }}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Level</span>
+      <span class="stat-value">{{ gameState.level() }}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Kills</span>
+      <span class="stat-value">{{ gameState.killCount() }}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Gold</span>
+      <span class="stat-value">{{ gameState.currency() }}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Time</span>
+      <span class="stat-value">{{ formatTime(gameState.timeAlive()) }}</span>
+    </div>
+  </div>
+  <button class="btn-restart" (click)="restart()">Main Menu</button>
+</div>

@@ -46,8 +46,8 @@ export const ENEMY_TEMPLATES: Record<EnemyType, EnemyTemplate> = {
   orc: {
     type: 'orc',
     maxHp: 35,
-    attack: 15,
-    attackSpeed: 0.7,
+    attack: 13,
+    attackSpeed: 1.5,
     attackRange: 95,
     moveSpeed: 60,
     xpValue: 25,
@@ -58,7 +58,7 @@ export const ENEMY_TEMPLATES: Record<EnemyType, EnemyTemplate> = {
   troll: {
     type: 'troll',
     maxHp: 30,
-    attack: 25,
+    attack: 20,
     attackSpeed: 0.5,
     attackRange: 150,
     moveSpeed: 40,
@@ -70,8 +70,8 @@ export const ENEMY_TEMPLATES: Record<EnemyType, EnemyTemplate> = {
   demon: {
     type: 'demon',
     maxHp: 50,
-    attack: 20,
-    attackSpeed: 2.0,
+    attack: 15,
+    attackSpeed: 1.0,
     attackRange: 220,
     moveSpeed: 100,
     xpValue: 40,

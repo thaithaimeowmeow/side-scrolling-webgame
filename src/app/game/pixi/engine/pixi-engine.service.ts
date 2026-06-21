@@ -48,6 +48,19 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+/**
+ * Party members share the hero's combat line but sit on slightly different
+ * depth lanes so they never stack on top of the captain (or each other). The
+ * captain holds the centre lane (0); members fan out a little above/below.
+ */
+const LANE_SPACING = 22;
+function laneOffsetY(lane: number): number {
+  // lane 0 = captain (centre); members 1..4 fan out -22, +22, -44, +44.
+  const ring = Math.ceil(lane / 2);
+  const sign = lane % 2 === 1 ? -1 : 1;
+  return sign * ring * LANE_SPACING;
+}
+
 /** Melee strike: how far a unit's body pops toward its target, and how fast it eases back. */
 const LUNGE_DIST = 16;
 const LUNGE_RETURN = 170; // px/s
@@ -58,8 +71,25 @@ const ENEMY_PROJECTILE_COLOR = 0xff6b6b;
 /** Projectiles fly at roughly chest height along the combat line. */
 const PROJECTILE_Y = HERO_Y_DEFAULT - 18;
 
+/** Attack-range ring colors: captain gold, frontline warm, backline cool. */
+const RING_CAPTAIN = 0xffd54f;
+const RING_FRONTLINE = 0xffb74d;
+const RING_BACKLINE = 0x6ee7ff;
+
+/** Draw a unit's attack-range ring centered on its container (cleared first). */
+function drawRangeRing(g: Graphics, range: number, color: number): void {
+  g.clear();
+  g.circle(0, 0, range)
+    .fill({ color, alpha: 0.05 })
+    .stroke({ color, width: 1.5, alpha: 0.35 });
+}
+
 function isRanged(range: number): boolean {
   return range >= RANGED_ATTACK_THRESHOLD;
+}
+
+function ringColorForRow(row: UnitRow): number {
+  return row === 'frontline' ? RING_FRONTLINE : RING_BACKLINE;
 }
 
 /** Read-only view of an Angular-owned party member that the engine renders. */
@@ -83,9 +113,10 @@ interface PartySprite {
   x: number;
   /** Current melee lunge offset (px) applied to the body sprite. */
   lunge: number;
+  /** Depth lane (0 = centre); keeps members off the captain's exact spot. */
+  lane: number;
   hpBarFg: Graphics;
   attackIndicator: Graphics;
-  flashTimer: number;
   attackCooldown: number;
 }
 
@@ -157,6 +188,7 @@ export class PixiEngineService {
 
     this.heroRenderer.container.x = HERO_X;
     this.heroRenderer.container.y = HERO_Y_DEFAULT;
+    this.heroRenderer.setRangeRing(this.heroStats.attackRange, RING_CAPTAIN);
 
     this.app.ticker.add(ticker => {
       if (!this.running) return;
@@ -205,7 +237,11 @@ export class PixiEngineService {
         if (!created) continue;
         sprite = created;
       }
+      const rangeChanged = sprite.stats.attackRange !== view.stats.attackRange;
       sprite.stats = view.stats;
+      if (rangeChanged) {
+        drawRangeRing(sprite.attackIndicator, view.stats.attackRange, ringColorForRow(sprite.row));
+      }
       const ratio = view.maxHp > 0 ? Math.max(0, view.hp / view.maxHp) : 0;
       sprite.hpBarFg.scale.x = ratio;
       sprite.hpBarFg.tint = ratio > 0.5 ? 0x4caf50 : ratio > 0.25 ? 0xffc107 : 0xf44336;
@@ -225,15 +261,22 @@ export class PixiEngineService {
   }
 
   /**
-   * Run toward the enemy and hold + attack the instant it's within range — both
-   * sides close the gap and meet (the enemy stops at the front ally, so we never
-   * overshoot or get passed). Falls back to the staging home when no enemy. Units
-   * only ever advance or hold here, never retreat — so no walk-back.
+   * Each unit seeks a standoff exactly its own attack range from the nearest
+   * enemy: short-range units press to the front, long-range units settle far
+   * back — so the formation spreads by range instead of clumping. Travel runs at
+   * the unit's own move speed (stepToward), so a faster unit reaches its spot
+   * sooner. Falls back to the staging home when no enemy is present.
+   *
+   * The advance/retreat rule keeps it stable and walk-back-free: a unit always
+   * *advances* toward its standoff, but only long-range (kiting) units *retreat*
+   * to re-open the gap. Melee/front units never retreat — that stops the enemy
+   * (which chases the front ally) from shoving the front line backwards.
    */
-  private engageGoal(currentX: number, home: number, range: number, nearest: PixiEnemyObject | null): number {
-    if (!nearest) return home;
-    if (Math.abs(nearest.container.x - currentX) <= range) return currentX; // in range → hold & attack
-    return clamp(nearest.container.x - range, home, HERO_X + FORWARD_MAX_OFFSET);
+  private engageGoal(currentX: number, range: number, nearest: PixiEnemyObject | null): number {
+    if (!nearest) return this.homeForRange(range);
+    const standoff = clamp(nearest.container.x - range, STAGE_MIN_X, HERO_X + FORWARD_MAX_OFFSET);
+    if (standoff >= currentX) return standoff; // advance toward the enemy
+    return isRanged(range) ? standoff : currentX; // ranged kite back; melee hold
   }
 
   /** run while advancing, attack while engaged, idle only when nothing's in range. */
@@ -245,7 +288,7 @@ export class PixiEngineService {
   private updatePositions(dt: number): void {
     const nearest = this.nearestEnemy();
 
-    const heroGoal = this.engageGoal(this.heroX, this.homeForRange(this.heroStats.attackRange), this.heroStats.attackRange, nearest);
+    const heroGoal = this.engageGoal(this.heroX, this.heroStats.attackRange, nearest);
     const prevHeroX = this.heroX;
     this.heroX = this.stepToward(this.heroX, heroGoal, this.heroStats.moveSpeed, dt);
     this.heroLunge = this.stepToward(this.heroLunge, 0, LUNGE_RETURN, dt);
@@ -254,18 +297,22 @@ export class PixiEngineService {
       this.heroRenderer.setLungeOffset(this.heroLunge);
       this.heroRenderer.setAnimState(
         this.animState(this.heroX, this.heroStats.attackRange, Math.abs(this.heroX - prevHeroX) > MOVE_EPSILON),
+        this.heroStats.attackSpeed,
       );
     }
 
     for (const m of this.party) {
-      const goal = this.engageGoal(m.x, this.homeForRange(m.stats.attackRange), m.stats.attackRange, nearest);
+      const goal = this.engageGoal(m.x, m.stats.attackRange, nearest);
       const prevX = m.x;
       m.x = this.stepToward(m.x, goal, m.stats.moveSpeed, dt);
       m.container.x = m.x;
       m.lunge = this.stepToward(m.lunge, 0, LUNGE_RETURN, dt);
       m.char.sprite.x = m.lunge;
       const state = this.animState(m.x, m.stats.attackRange, Math.abs(m.x - prevX) > MOVE_EPSILON);
-      m.char.play(state, state === 'attack');
+      if (state === 'attack') m.char.playAttack(m.stats.attackSpeed);
+      else m.char.play(state);
+      // Range ring shows only while engaged (attacking), then hides.
+      m.attackIndicator.visible = state === 'attack';
     }
   }
 
@@ -304,14 +351,23 @@ export class PixiEngineService {
     hpBarFg.rect(0, barY, barWidth, 5).fill({ color: 0x4caf50 });
     hpBarFg.x = -barWidth / 2;
 
-    // Attack-range ring, flashed when this member fires (behind the sprite).
+    // Attack-range ring (behind the sprite), shown only while engaged. Sized to
+    // this member's range and colored by row; refreshed in syncParty if augments
+    // change the range.
     const attackIndicator = new Graphics();
+    drawRangeRing(attackIndicator, view.stats.attackRange, ringColorForRow(view.row));
     attackIndicator.visible = false;
 
     // Stands on the combat line; updatePositions() drives the final x from range.
+    // Claim the lowest free depth lane so the member never spawns on top of the
+    // captain (lane 0 is reserved for the hero) or another member.
+    const usedLanes = new Set(this.party.map(m => m.lane));
+    let lane = 1;
+    while (usedLanes.has(lane)) lane++;
+
     const container = new Container();
     container.x = HERO_X;
-    container.y = HERO_Y_DEFAULT;
+    container.y = HERO_Y_DEFAULT + laneOffsetY(lane);
     container.addChild(attackIndicator);
     container.addChild(char.sprite);
     container.addChild(hpBarBg);
@@ -326,9 +382,9 @@ export class PixiEngineService {
       stats: { ...view.stats },
       x: HERO_X,
       lunge: 0,
+      lane,
       hpBarFg,
       attackIndicator,
-      flashTimer: 0,
       attackCooldown: 0,
     };
     this.party.push(sprite);
@@ -337,6 +393,7 @@ export class PixiEngineService {
 
   updateHeroStats(stats: HeroStats): void {
     this.heroStats = stats;
+    this.heroRenderer?.setRangeRing(stats.attackRange, RING_CAPTAIN);
   }
 
   updateHeroHp(hp: number, maxHp: number): void {
@@ -389,34 +446,35 @@ export class PixiEngineService {
     this.handleRegen(dt);
     this.projectiles?.update(dt);
     this.bgRenderer?.update(scrollPx);
-    this.heroRenderer?.update(dt);
     this.floatingText?.update(dt);
     this.flushEvents();
   }
 
-  /** Frontmost ally (hero or party) and its attack range — what enemies advance toward. */
-  private frontAlly(): { x: number; range: number } {
+  /** Frontmost ally's screen X (hero or party) — what enemies advance toward. */
+  private frontAllyX(): number {
     let x = this.heroX;
-    let range = this.heroStats.attackRange;
     for (const m of this.party) {
-      if (m.x > x) {
-        x = m.x;
-        range = m.stats.attackRange;
-      }
+      if (m.x > x) x = m.x;
     }
-    return { x, range };
+    return x;
   }
 
   /**
-   * Keep marching until an enemy is actually within the front ally's attack
-   * range — the party walks the whole way and only stops to fight on contact
-   * (no standing around at a detection radius waiting for the enemy to arrive).
+   * March (scroll the world toward the enemy) until at least one ally can reach
+   * the nearest enemy with its OWN attack range, then stop and fight. Long-range
+   * units therefore halt the march earlier than a melee-only party would, and
+   * the party keeps walking the whole way in until something is actually in
+   * range (no standing around at a fixed detection radius).
    */
   private isMarching(): boolean {
     const nearest = this.nearestEnemy();
     if (nearest === null) return true;
-    const front = this.frontAlly();
-    return nearest.container.x - front.x > front.range;
+    const ex = nearest.container.x;
+    if (ex - this.heroX <= this.heroStats.attackRange) return false;
+    for (const m of this.party) {
+      if (ex - m.x <= m.stats.attackRange) return false;
+    }
+    return true;
   }
 
   /**
@@ -441,12 +499,13 @@ export class PixiEngineService {
       m.lunge = 0;
       m.char.sprite.x = 0;
       m.char.play('run');
+      m.attackIndicator.visible = false;
     }
   }
 
   private moveEnemies(dt: number): void {
     if (!this.enemyPool) return;
-    const front = this.frontAlly().x;
+    const front = this.frontAllyX();
     for (const enemy of this.enemyPool.getActive()) {
       const gap = enemy.container.x - front;
       if (gap > enemy.attackRange) {
@@ -472,7 +531,6 @@ export class PixiEngineService {
     if (!target) return; // hold the cooldown ready until something is in range
 
     const result = this.combatLogic.calculateDamage(this.heroStats);
-    this.heroRenderer?.showAttackFlash(this.heroStats.attackRange);
 
     if (isRanged(this.heroStats.attackRange)) {
       this.spawnAllyProjectile(this.heroX, target, result.damage, result.isCrit);
@@ -485,10 +543,6 @@ export class PixiEngineService {
 
   private partyAttacks(dt: number): void {
     for (const member of this.party) {
-      if (member.flashTimer > 0) {
-        member.flashTimer -= dt;
-        if (member.flashTimer <= 0) member.attackIndicator.visible = false;
-      }
       member.attackCooldown -= dt;
       if (member.attackCooldown > 0) continue;
 
@@ -496,7 +550,6 @@ export class PixiEngineService {
       if (!target) continue;
 
       const result = this.combatLogic.calculateDamage(member.stats);
-      this.showPartyAttackRange(member);
 
       if (isRanged(member.stats.attackRange)) {
         this.spawnAllyProjectile(member.x, target, result.damage, result.isCrit);
@@ -506,17 +559,6 @@ export class PixiEngineService {
       }
       member.attackCooldown = 1 / member.stats.attackSpeed;
     }
-  }
-
-  /** Briefly draw a member's attack-range ring (cyan, to distinguish from the hero). */
-  private showPartyAttackRange(member: PartySprite): void {
-    member.attackIndicator.clear();
-    member.attackIndicator
-      .circle(0, 0, member.stats.attackRange)
-      .fill({ color: 0xffffff, alpha: 0.03 })
-      .stroke({ color: 0x6ee7ff, width: 1, alpha: 0.28 });
-    member.attackIndicator.visible = true;
-    member.flashTimer = 0.1;
   }
 
   /** Nearest active enemy within `range` of `originX` (horizontal distance). */
@@ -577,7 +619,7 @@ export class PixiEngineService {
 
   private enemyAttacks(dt: number): void {
     if (!this.enemyPool) return;
-    const front = this.frontAlly().x;
+    const front = this.frontAllyX();
     for (const enemy of this.enemyPool.getActive()) {
       const gap = enemy.container.x - front;
       if (gap <= enemy.attackRange) {

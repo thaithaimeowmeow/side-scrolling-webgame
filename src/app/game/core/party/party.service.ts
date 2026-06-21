@@ -12,6 +12,9 @@ import {
   MAX_PARTY,
 } from '../../shared/models/player-class.model';
 
+/** Per-recruit random roll applied to core combat stats (±15%). */
+const STAT_VARIANCE = 0.15;
+
 export interface PartyMember {
   readonly id: number;
   readonly cls: PlayerClass;
@@ -54,17 +57,22 @@ export class PartyService {
     return shuffled.slice(0, Math.min(count, shuffled.length));
   }
 
-  /** Recruit the chosen class as a party member, scaled to the current level. */
+  /** Recruit the chosen class as a party member, scaled to the current level.
+   * Each recruit also rolls an independent ±15% on its core combat stats, so two
+   * units of the same class differ. Attack range / move speed stay at the class
+   * value (they define the unit's role and formation spot). */
   recruitClass(cls: PlayerClass): void {
     if (this.recruited >= MAX_PARTY) return;
 
     const mul = 1 + (this.gameState.level() - 1) * 0.08;
     const row = CLASS_ROW[cls];
     const base = CLASS_ALLY_STATS[cls];
+    const roll = (): number => 1 + (Math.random() * 2 - 1) * STAT_VARIANCE;
     const baseStats: HeroStats = {
       ...base,
-      attack: Math.round(base.attack * mul),
-      maxHp: Math.round(base.maxHp * mul),
+      attack: Math.round(base.attack * mul * roll()),
+      maxHp: Math.round(base.maxHp * mul * roll()),
+      attackSpeed: Math.round(base.attackSpeed * roll() * 100) / 100,
     };
     const stats = this.augments.computeStatsFor(baseStats, { isCaptain: false, row });
     const member: PartyMember = {

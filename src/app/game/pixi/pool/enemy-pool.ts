@@ -182,9 +182,9 @@ export class EnemyPool {
     slot.char?.play('run');
   }
 
-  /** Stopped at melee range — looping attack cycle. */
+  /** Stopped at melee range — attack cycle timed to the enemy's attack speed. */
   setAttacking(slot: PixiEnemyObject): void {
-    slot.char?.play('attack', true);
+    slot.char?.playAttack(slot.attackSpeed);
   }
 
   updateHpBar(slot: PixiEnemyObject): void {

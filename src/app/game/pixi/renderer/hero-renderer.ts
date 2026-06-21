@@ -14,8 +14,6 @@ export class HeroRenderer {
   private readonly hpBarFg: Graphics;
   private readonly attackIndicator: Graphics;
 
-  private flashTimer = 0;
-
   constructor(stage: Container, loader: AssetLoaderService, def: CharacterDef) {
     this.container = new Container();
 
@@ -50,24 +48,14 @@ export class HeroRenderer {
     this.hpBarFg.tint = ratio > 0.5 ? 0x4caf50 : ratio > 0.25 ? 0xffc107 : 0xf44336;
   }
 
-  /** Called when the hero fires: brief range indicator (the swing is state-driven). */
-  showAttackFlash(attackRange: number): void {
+  /** (Re)draw the attack-range ring sized to the current range; visibility is
+   * driven by the engaged state in setAnimState(). */
+  setRangeRing(attackRange: number, color: number): void {
     this.attackIndicator.clear();
     this.attackIndicator
       .circle(0, 0, attackRange)
-      .fill({ color: 0xffffff, alpha: 0.04 })
-      .stroke({ color: 0x82b1ff, width: 1, alpha: 0.3 });
-    this.attackIndicator.visible = true;
-    this.flashTimer = 0.08;
-  }
-
-  update(deltaSeconds: number): void {
-    if (this.flashTimer > 0) {
-      this.flashTimer -= deltaSeconds;
-      if (this.flashTimer <= 0) {
-        this.attackIndicator.visible = false;
-      }
-    }
+      .fill({ color, alpha: 0.05 })
+      .stroke({ color, width: 1.5, alpha: 0.35 });
   }
 
   /** Horizontal lunge offset applied to the body during a melee strike. */
@@ -75,9 +63,12 @@ export class HeroRenderer {
     this.char.sprite.x = px;
   }
 
-  /** Drive the body animation: run (advancing), attack (engaged), idle (no target). */
-  setAnimState(state: AnimationName): void {
-    this.char.play(state, state === 'attack');
+  /** Drive the body animation: run (advancing), attack (engaged), idle (no
+   * target). The range ring shows only while engaged. */
+  setAnimState(state: AnimationName, attacksPerSecond = 1): void {
+    if (state === 'attack') this.char.playAttack(attacksPerSecond);
+    else this.char.play(state);
+    this.attackIndicator.visible = state === 'attack';
   }
 
   /** Freeze/resume the sprite animation when the game pauses (draft/game over). */

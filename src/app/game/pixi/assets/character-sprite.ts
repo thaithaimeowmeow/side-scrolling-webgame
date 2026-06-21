@@ -59,6 +59,29 @@ export class CharacterSprite {
     this.sprite.gotoAndPlay(0);
   }
 
+  /**
+   * Play the looping attack animation timed to the unit's attack speed — one
+   * full swing cycle takes ~1/attacksPerSecond, so faster attackers visibly
+   * swing faster. Cheap to call every frame (only the speed is updated once it's
+   * already playing, so the cycle isn't reset).
+   */
+  playAttack(attacksPerSecond: number): void {
+    const frames = this.def.animations.attack.frameCount;
+    const animationSpeed = (frames * Math.max(0.05, attacksPerSecond)) / TICK_FPS;
+
+    if (this.current === 'attack' && this.currentLooped) {
+      this.sprite.animationSpeed = animationSpeed;
+      return;
+    }
+    this.current = 'attack';
+    this.currentLooped = true;
+    this.sprite.onComplete = undefined;
+    this.sprite.textures = this.frames.attack;
+    this.sprite.loop = true;
+    this.sprite.animationSpeed = animationSpeed;
+    this.sprite.gotoAndPlay(0);
+  }
+
   set tint(value: number) {
     this.sprite.tint = value;
   }

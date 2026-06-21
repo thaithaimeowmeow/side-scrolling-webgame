@@ -11,15 +11,8 @@ export interface HeroStats {
 }
 
 export const BASE_HERO_STATS: HeroStats = {
-  maxHp: 100,
-  attack: 17,
-  attackSpeed: 1.0,
-  attackRange: 280,
-  moveSpeed: 300,
-  defense: 0,
-  critChance: 0.1,
-  critMultiplier: 1.5,
-  regenPerSecond: 0,
+  maxHp: 100, attack: 15, attackSpeed: 1.0, attackRange: 130, moveSpeed: 300,
+  defense: 0, critChance: 0.05, critMultiplier: 2, regenPerSecond: 0,
 };
 
 export interface HeroPosition {
